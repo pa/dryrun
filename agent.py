@@ -34,7 +34,7 @@ NICE = {"benign": "Looks safe", "credential_theft": "Steals credentials",
         "exfiltration": "Steals and sends data out", "persistence": "Installs itself to run again",
         "miner": "Runs a crypto miner"}
 # how to describe a secret that was read
-SECRET_NAME = {"secret_ssh_key": "your SSH private key", "ssh_dir": "your SSH folder",
+SECRET_NAME = {"secret_ssh_key": "your SSH private key",
                "secret_cloud": "your cloud credentials (AWS/kube/docker)", "secret_token": "an API token file",
                "secret_dotenv": "a project .env file", "secret_browser": "your browser cookies/logins",
                "secret_wallet": "a crypto wallet", "secret_chat": "your chat app data",
