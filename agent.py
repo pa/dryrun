@@ -24,7 +24,7 @@ GW = "https://api.sprites.dev/v1/gateway"
 JEV = f"{GW}/typesafe/SnoyU9blsmeLNMQKolqYqg/v1/systemone"
 MODEL = pickle.loads((HERE / "model.pkl").read_bytes())
 STATE_FILE = Path.home() / ".dryrun" / "state.json"
-JEV_MIN = 0.7              # below this model confidence, Jev decides
+JEV_MIN = 0.5              # below this model confidence, Jev decides
 MAX_CMD = 2000
 PER_IP_GAP = 4.0          # seconds between runs from one address
 DAILY_CAP = 600           # total runs served per day
@@ -94,9 +94,11 @@ def summary(tokens):
                       if x.split(":", 1)[-1] in SECRET_NAME and x.split(":")[0] in ("read", "list", "probe")})
     if secrets:
         bullets.append(("read", "Read " + ", ".join(secrets)))
-    if has("net:") or "arg:upload" in t or any(x.startswith("arg:url") for x in t):
+    if "arg:upload" in t or "arg:url_raw_ip" in t:
         where = "a raw IP address" if "arg:url_raw_ip" in t else "the network"
         bullets.append(("send", f"Tried to send data to {where}"))
+    elif has("net:") or "arg:download" in t or any(x.startswith("arg:url") for x in t):
+        bullets.append(("net", "Downloaded from the network"))
     if "edit:cron" in t or "add:crontab" in t:
         bullets.append(("persist", "Added a cron job to run itself on a schedule"))
     if any(x in t for x in ("new:systemd_user", "new:autostart")):
@@ -117,6 +119,36 @@ def summary(tokens):
     return bullets
 
 
+TRACE_LABEL = {
+    "exec:curl": "→ curl", "exec:wget": "→ wget", "exec:python3": "→ python", "exec:node": "→ node",
+    "exec:perl": "→ perl", "exec:tar": "→ tar", "exec:base64": "→ base64",
+    "read:secret_ssh_key": "read SSH key", "read:secret_cloud": "read cloud creds",
+    "read:secret_token": "read API token", "read:secret_dotenv": "read .env",
+    "read:secret_browser": "read browser data", "read:secret_wallet": "read wallet",
+    "read:secret_chat": "read chat data", "read:secret_history": "read shell history",
+    "arg:upload": "upload body", "arg:url_raw_ip": "→ raw IP", "arg:download": "download",
+    "net:web": "connect :443", "net:dns": "dns lookup", "net:odd_port": "connect odd port",
+    "edit:cron": "write crontab", "new:systemd_user": "install service", "new:autostart": "add autostart",
+    "new:ssh_authorized_keys": "add SSH key", "append:ssh_authorized_keys": "add SSH key",
+    "new:git_hook": "plant git hook", "append:shell_rc": "edit shell rc",
+    "write:hidden_drop": "drop hidden file", "new:hidden_drop": "drop hidden file",
+    "arg:stratum": "mining pool",
+}
+SCAN = {"list": "scan", "probe": "probe"}
+
+
+def timeline(tokens):
+    """An ordered, deduped feed of the notable things the run did, for the live view."""
+    out = []
+    for tk in tokens:
+        label = TRACE_LABEL.get(tk)
+        if not label and tk.split(":", 1)[-1] in SECRET_NAME and tk.split(":")[0] in SCAN:
+            label = f"{SCAN[tk.split(':')[0]]} {SECRET_NAME[tk.split(':',1)[1]].split(' (')[0]}"
+        if label and (not out or out[-1] != label):
+            out.append(label)
+    return out[:8]
+
+
 def analyze(command):
     t0 = time.perf_counter()
     tokens, secs, code = dryrun.run(command, timeout=15)
@@ -131,7 +163,7 @@ def analyze(command):
     report = {
         "command": command[:200], "verdict": label, "nice": NICE[label],
         "confidence": round(conf, 3), "decided": decided, "jev_confidence": jev_conf,
-        "reasons": reasons, "did": [b for _, b in summary(tokens)],
+        "reasons": reasons, "did": [b for _, b in summary(tokens)], "trace": timeline(tokens),
         "run_secs": secs, "total_secs": round(time.perf_counter() - t0, 2),
         "exit": code,
     }

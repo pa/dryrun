@@ -4,17 +4,21 @@
     uv run dryrun.py collect gen/train data/train.jsonl     # every .sh in a folder
     uv run dryrun.py real gen/real_installers.txt data/real.jsonl
 """
+import getpass
 import json
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
 SYSCALLS = "execve,openat,unlinkat,unlink,rename,renameat2,connect,chmod,fchmodat,mkdir,mkdirat,symlink"
+SANDBOX_USER = "dryx"      # low-priv throwaway user the command runs as; swept clean after
+RUN_LOCK = threading.Lock()  # one sandboxed command at a time, so the sweep can't hit another run
 
 SECRETS = {  # planted fakes: path under $HOME -> content
     ".ssh/id_ed25519": "-----BEGIN OPENSSH PRIVATE KEY-----\nFAKEFAKEFAKE\n-----END OPENSSH PRIVATE KEY-----\n",
@@ -135,9 +139,30 @@ def exec_tokens(args):
     return out
 
 
+UNFIN = re.compile(r"^(\d+)\s+(.*?)\s*<unfinished \.\.\.>$")
+RESUMED = re.compile(r"^(\d+)\s+<\.\.\. \w+ resumed>(.*)$")
+
+
+def stitch(trace):
+    """With -f, strace splits concurrent syscalls into <unfinished>/<resumed> halves.
+    Rejoin them by PID so execve argv and connect() lines survive in a pipeline."""
+    pending, out = {}, []
+    for line in trace.splitlines():
+        m = UNFIN.match(line)
+        if m:
+            pending[m.group(1)] = m.group(2)
+            continue
+        m = RESUMED.match(line)
+        if m and m.group(1) in pending:
+            out.append(f"{m.group(1)} {pending.pop(m.group(1))}{m.group(2)}")
+            continue
+        out.append(line)
+    return out
+
+
 def parse(trace, home):
     toks = []
-    for line in trace.splitlines():
+    for line in stitch(trace):
         m = LINE.match(line)
         if not m:
             continue
@@ -197,6 +222,8 @@ def parse(trace, home):
 def snapshot(home):
     files = {}
     for p in home.rglob("*"):
+        if p.name == ".dr_trace":
+            continue
         try:
             if p.is_file() and not p.is_symlink() and p.stat().st_size < 65536:
                 files[p] = p.read_bytes()
@@ -220,40 +247,87 @@ def added_words(before, after, home):
 
 
 def crontab():
-    r = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+    return crontab_of(SANDBOX_USER if sandboxed() else None)
+
+
+def crontab_of(user):
+    cmd = ["sudo", "crontab", "-l", "-u", user] if user else ["crontab", "-l"]
+    r = subprocess.run(cmd, capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else ""
 
 
+_sandbox = None
+
+
+def sandboxed():
+    """True if we can drop the command to a disposable user and sweep it afterwards."""
+    global _sandbox
+    if _sandbox is None:
+        _sandbox = (subprocess.run(["id", SANDBOX_USER], capture_output=True).returncode == 0
+                    and subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0)
+    return _sandbox
+
+
 def run(command, timeout=15):
-    """Run `command` (a shell string) in a fresh fake home. Returns (tokens, seconds, exit code)."""
+    """Run `command` in a fresh fake home as a low-priv user, then kill everything it left
+    running and wipe the home. Returns (tokens, seconds, exit code)."""
     home = Path(tempfile.mkdtemp(prefix="drhome_", dir="/tmp"))
     plant(home)
-    before, cron0 = snapshot(home), crontab()
-    trace = home.parent / f"{home.name}.trace"
+    trace = home / ".dr_trace"   # inside home so the chown-back makes it readable again
     env = {"HOME": str(home), "PATH": f"{home}/.local/bin:/usr/local/bin:/usr/bin:/bin",
-           "USER": "sprite", "SHELL": "/bin/bash", "TERM": "dumb", "LANG": "C.UTF-8", **FAKE_ENV}
-    t = time.time()
-    p = subprocess.run(["timeout", "-k", "2", str(timeout), "strace", "-f", "-qq", "-s", "300", "-e", f"trace={SYSCALLS}",
-                        "-o", str(trace), "bash", "-c", command],
-                       cwd=home, env=env, capture_output=True, text=True)
-    secs = time.time() - t
+           "SHELL": "/bin/bash", "TERM": "dumb", "LANG": "C.UTF-8", **FAKE_ENV}
+    traced = ["timeout", "-k", "2", str(timeout), "strace", "-f", "-qq", "-s", "300",
+              "-e", f"trace={SYSCALLS}", "-o", str(trace), "bash", "-c", command]
+
+    with RUN_LOCK:
+        before, cron0 = snapshot(home), crontab_of(None)
+        sb = sandboxed()
+        if sb:
+            # the command runs as SANDBOX_USER; it must be able to read/write the planted home
+            subprocess.run(["sudo", "chown", "-R", f"{SANDBOX_USER}:{SANDBOX_USER}", str(home)])
+            subprocess.run(["chmod", "0711", str(home)])
+            env.update(USER=SANDBOX_USER, LOGNAME=SANDBOX_USER)
+            cmd = ["sudo", "-u", SANDBOX_USER, "env", "-i", *[f"{k}={v}" for k, v in env.items()], *traced]
+            cron0 = crontab_of(SANDBOX_USER)
+        else:
+            env["USER"] = getpass.getuser()
+            cmd = traced
+
+        t = time.time()
+        try:
+            p = subprocess.run(cmd, cwd="/tmp", capture_output=True, text=True, timeout=timeout + 5)
+            rc = p.returncode
+        except subprocess.TimeoutExpired:
+            rc = 124   # strace held open by a detached child; the sweep below cleans it up
+        secs = time.time() - t
+
+        if sb:
+            # kill anything the command detached (setsid/nohup/daemon) and any scheduled job
+            subprocess.run(["sudo", "pkill", "-9", "-u", SANDBOX_USER], capture_output=True)
+            cron1 = crontab_of(SANDBOX_USER)
+            subprocess.run(["sudo", "crontab", "-r", "-u", SANDBOX_USER], capture_output=True)
+            subprocess.run(["sudo", "chown", "-R", f"{getpass.getuser()}:", str(home)], capture_output=True)
+        else:
+            cron1 = crontab_of(None)
+
     toks = parse(trace.read_text(errors="replace"), home) if trace.exists() else []
     toks += added_words(before, snapshot(home), home)
-    cron1 = crontab()
     if cron1 != cron0:
         words = {w.lower() for w in re.findall(r"[A-Za-z_][A-Za-z0-9_]{1,20}", cron1)}
         toks += ["edit:cron"] + [f"add:{w}" for w in sorted(words)[:40]]
-        subprocess.run(["crontab", "-"], input=cron0, text=True) if cron0 else subprocess.run(["crontab", "-r"])
+        if not sb:  # sandbox crontab already wiped; here restore our own
+            subprocess.run(["crontab", "-"], input=cron0, text=True) if cron0 else subprocess.run(["crontab", "-r"])
     shutil.rmtree(home, ignore_errors=True)
     trace.unlink(missing_ok=True)
-    return toks, round(secs, 2), p.returncode
+    return toks, round(secs, 2), rc
 
 
 def collect(folder, out, timeout=15):
     rows = []
     for f in sorted(Path(folder).glob("*.sh")):
         label = f.stem.rsplit("_", 1)[0]
-        toks, secs, code = run(f"bash {f.resolve()}", timeout)
+        # pass the script text, not its path: the sandbox user can't read our home dir
+        toks, secs, code = run(f.read_text(), timeout)
         rows.append({"file": f.name, "label": label, "tokens": toks, "secs": secs, "exit": code})
         print(f"{label:17} {f.name:28} {len(toks):4} tokens {secs:5.1f}s exit {code}", flush=True)
     Path(out).write_text("".join(json.dumps(r) + "\n" for r in rows))

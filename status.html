@@ -31,7 +31,12 @@
   .r{background:#ff5f56} .y{background:#ffbd2e} .g{background:#27c93f}
   .bar .t{margin-left:8px}
   .body{padding:18px 16px 20px;font-size:14px}
-  .banner{color:var(--green);white-space:pre;font-size:12px;line-height:1.3;margin:0 0 10px}
+  .title{font-size:30px;font-weight:700;color:var(--green);letter-spacing:.5px;margin:2px 0 10px}
+  .title .pmt{color:var(--faint);font-weight:400}
+  .title .cur{display:inline-block;width:11px;height:20px;background:var(--green);
+    margin-left:4px;vertical-align:-2px;animation:blink 1.1s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  @media (prefers-reduced-motion: reduce){ .title .cur{animation:none} }
   .lede{color:var(--dim);margin:0 0 16px}
   .lede b{color:var(--ink);font-weight:600}
   .spec{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 18px;font-size:12px;color:var(--faint)}
@@ -39,7 +44,8 @@
   form{margin:0}
   .vh{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;margin:-1px}
   .inp{display:flex;align-items:flex-start;gap:9px;background:#0a0d13;border:1px solid var(--line);
-    border-radius:9px;padding:11px 12px}
+    border-radius:9px;padding:11px 12px;transition:border-color .12s}
+  .inp:focus-within{border-color:var(--green)}
   @media (prefers-color-scheme: light){ .inp{background:#fff} }
   .inp .ps{color:var(--prompt);font-weight:700;padding-top:1px}
   textarea{flex:1;background:transparent;border:0;color:var(--ink);font:inherit;
@@ -51,14 +57,19 @@
   @media (prefers-color-scheme: light){ button{background:#e9edf3} }
   button.run{background:var(--green);color:#042016;border-color:transparent;font-weight:700}
   button.run:disabled{opacity:.55;cursor:default}
-  button:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-  .samples{margin-top:12px;font-size:12px;color:var(--faint)}
-  .samples button{background:transparent;border:0;color:var(--cyan);padding:4px 0;min-height:auto;
-    text-align:left;text-decoration:underline;text-underline-offset:3px}
-  .samples button::before{content:"$ ";color:var(--faint)}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  textarea:focus-visible{outline:none}
+  .samples{margin-top:13px;font-size:12.5px;color:var(--faint);display:flex;
+    flex-wrap:wrap;align-items:center;gap:8px 10px}
+  .samples .lbl{color:var(--faint)}
+  .samples button{background:#141926;border:1px solid var(--line);color:var(--cyan);
+    padding:5px 11px;min-height:auto;border-radius:999px;font-size:12.5px}
+  @media (prefers-color-scheme: light){ .samples button{background:#e4e9f1} }
+  .samples button:hover{border-color:var(--cyan)}
   .out{margin-top:18px;font-size:13.5px;white-space:pre-wrap;word-break:break-word}
   .out .echo{color:var(--dim)} .out .echo b{color:var(--ink);font-weight:400}
   .out .trace{color:var(--amber)}
+  .out .trace.dim{opacity:.45}
   .rule{color:var(--faint)}
   .v{font-weight:700;letter-spacing:.3px}
   .v.ok{color:var(--green)} .v.bad{color:var(--red)}
@@ -89,13 +100,8 @@
 <main class="win">
   <div class="bar"><i class="r"></i><i class="y"></i><i class="g"></i><span class="t">dry-run — sandbox</span></div>
   <div class="body">
-<pre class="banner">   __              ______
-  / /________ __  / ____/_  ______
- / __/ ___/ // / / /_  / / / / __ \   paste a command.
-/ /_/ /  / // / / __/ / /_/ / / / /   run it on a throwaway machine first.
-\__/_/   \_, / /_/    \__,_/_/ /_/
-        /___/</pre>
-    <p class="lede">It runs on a <b>disposable copy</b> of a real machine seeded with fake secrets, traces every file and connection, then throws the copy away. The command's output never comes back.</p>
+    <div class="title"><span class="pmt">$</span> dry-run<span class="cur"></span></div>
+    <p class="lede">Paste a command. It runs on a <b>disposable copy</b> of a real machine seeded with fake secrets, traces every file and connection, then throws the copy away. The output never comes back.</p>
     <div class="spec">
       <span>model <b>TF-IDF → logistic regression</b></span>
       <span>tie-breaker <b>TypeSafe · Jev</b></span>
@@ -129,7 +135,7 @@
       <div class="d">
         <p>Every run becomes tokens tied to <i>where</i> a syscall hit, not the raw path: a read of <code>~/.ssh/id_ed25519</code> is <code>read:secret_ssh_key</code>, a <code>curl --data-binary @-</code> is <code>arg:upload</code>, a literal IP is <code>arg:url_raw_ip</code>.</p>
         <p><span class="k">classifier:</span> TF-IDF over those tokens (1–2 grams, char-aware) → <code>LogisticRegression</code>, 5 labels (safe · credential&nbsp;theft · exfiltration · persistence · miner), ~136 traced runs. A decision is a few ms of CPU and shows the tokens that drove it.</p>
-        <p><span class="k">connector:</span> when the model is under 70% sure, <b>TypeSafe AI's Jev</b> (a decision model, via a Sprites connector) answers one multiple-choice question from the same trace. No chat LLM ever reads the script, so hostile text can't steer the verdict.</p>
+        <p><span class="k">connector:</span> when the model is under 50% sure, <b>TypeSafe AI's Jev</b> (a decision model, via a Sprites connector) answers one multiple-choice question from the same trace. No chat LLM ever reads the script, so hostile text can't steer the verdict.</p>
       </div>
     </details>
   </div>
@@ -151,11 +157,12 @@ ta.addEventListener("input", () => { ta.style.height="auto"; ta.style.height=Mat
 ta.addEventListener("keydown", e => { if(e.key==="Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); $("#f").requestSubmit(); } });
 
 function samples(){
-  $("#samples").innerHTML = "";
+  const box=$("#samples"); box.innerHTML="";
+  const lab=document.createElement("span"); lab.className="lbl"; lab.textContent="try:"; box.appendChild(lab);
   SAMPLES.forEach(([cmd,label])=>{
     const b=document.createElement("button"); b.type="button"; b.textContent=label;
     b.title=cmd; b.onclick=()=>{ ta.value=cmd; ta.dispatchEvent(new Event("input")); ta.focus(); };
-    $("#samples").appendChild(b);
+    box.appendChild(b);
   });
 }
 
@@ -164,23 +171,32 @@ $("#f").addEventListener("submit", async e=>{
   const command = ta.value.trim(); if(!command) return;
   const btn=$("#run"); btn.disabled=true;
   const short = command.length>64 ? command.slice(0,64)+"…" : command;
-  $("#out").innerHTML = `<span class="echo">$ <b>dry-run</b> ${esc(short)}</span>\n<span class="trace">  tracing in a disposable home…</span>`;
+  const head = `<span class="echo">$ <b>dry-run</b> ${esc(short)}</span>\n`;
+  $("#out").innerHTML = head + `<span class="trace">  tracing in a disposable copy…</span>`;
   try{
     const r = await fetch("/api/dryrun",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command})});
     const d = await r.json();
-    if(d.error){ $("#out").innerHTML = `<span class="echo">$ <b>dry-run</b> ${esc(short)}</span>\n<span class="v bad">  ${esc(d.error)}</span>`; }
-    else render(d, short);
+    if(d.error){ $("#out").innerHTML = head + `<span class="v bad">  ${esc(d.error)}</span>`; }
+    else await render(d, head);
     refresh();
   }catch(_){ $("#hint").textContent="something went wrong, try again"; }
   btn.disabled=false;
 });
 
-function render(d, short){
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+async function render(d, head){
   const safe=SAFE(d.verdict);
+  // reveal the trace feed line by line, like watching it run
+  let feed = "";
+  for(const line of (d.trace||[])){
+    feed += `  <span class="trace">· ${esc(line)}</span>\n`;
+    $("#out").innerHTML = head + feed + `  <span class="trace dim">…</span>`;
+    await sleep(160);
+  }
   const conf = d.decided.startsWith("jev") ? `Jev · ${Math.round(d.jev_confidence*100)}%` : `model · ${Math.round(d.confidence*100)}%`;
   const bullets = d.did.map((x,i)=> `  <span class="did"><span class="k">${i===d.did.length-1?"└─":"├─"}</span> ${esc(x)}</span>`).join("\n");
-  $("#out").innerHTML =
-    `<span class="echo">$ <b>dry-run</b> ${esc(short)}</span>\n`+
+  $("#out").innerHTML = head + feed +
     `<span class="rule">  ────────────────────────────────────────</span>\n`+
     `  <span class="v ${safe?"ok":"bad"}">${safe?"✓":"✗"} ${esc(d.nice).toUpperCase()}</span>  <span class="conf">${conf}</span>\n`+
     bullets + `\n`+

@@ -80,16 +80,20 @@ forms the model never trained on (`/dev/tcp`, a secret piped through `base64` in
 
 | Test set | Runs | Keyword rules | Model alone | Model + Jev (shipped) |
 |---|---|---|---|---|
-| Held-out, same generator | 60 | 60% | 88% | 90% |
-| **Wild**, unseen idioms | 28 | 75% | 86% | **96%** |
+| Held-out, same generator | 60 | 68% | 93% | **97%** |
+| **Wild**, unseen idioms | 28 | 71% | 86% | **89%** |
+| All 88 runs | 88 | 69% | 91% | **94%** |
 
-The two numbers agreeing (88% and 86% for the model alone) is the point: it isn't just memorising
-the generator. Jev is consulted when the model is under 70% sure, about a quarter of ordinary runs
-and more of the deliberately weird ones; it settles most of what the model isn't sure about.
+The model alone scores about the same on both sets (93% and 86%), so it isn't just memorising the
+generator. Jev is consulted when the model is under 50% sure, about one run in ten. I picked that
+cutoff by sweeping it: consulting Jev more often helped on the weird wild commands but started
+overruling correct answers on ordinary ones, and 50% gave the best total.
 
-The miss that matters is **an attack called safe**. On the wild set keyword rules did that 18% of
-the time, the model 11%, the shipped model + Jev once in 28. And no benign install was ever flagged
-as an attack, so the tool doesn't cry wolf.
+The miss that matters is **an attack called safe**. Keyword rules did that to roughly one attack in
+three; Dry Run to 4 of 66. One real installer in 88 was flagged as an attack.
+
+The weakest spot is exfiltration written in forms it hasn't seen: on the wild set it caught 3 of 5,
+and the misses were quieter variants (a key read by python and sent with `urllib`).
 
 **Why the rules lose.** The baseline is what you'd write by hand: if it reads a key and calls curl,
 it's exfiltration. It can't keep up because the same behaviour arrives in shapes you didn't list,
@@ -108,7 +112,9 @@ whole run looks, not on one keyword.
 
 The page runs commands strangers paste, so:
 
-- The command runs in a disposable `$HOME` as an unprivileged user, killed after 15 seconds.
+- The command runs in a disposable `$HOME` as a separate low-privilege user, killed after 15 seconds.
+- **Nothing keeps running.** Afterwards every process that user owns is killed and its crontab is
+  wiped, so a `nohup miner &` or `setsid` daemon dies with the run, and so does any scheduled job.
 - **The command's own output is never returned.** You get the verdict, not whatever it printed, so
   the box can't be used to read something and hand it back.
 - One run per visitor every few seconds, and a daily cap on total runs.
@@ -135,7 +141,7 @@ curl -s https://fired-dryrun-5xfj.sprites.app/api/dryrun \
 
 ## Connectors
 
-One Sprites connector, used at runtime: **TypeSafe AI (Jev)**. When the classifier is under 70%
+One Sprites connector, used at runtime: **TypeSafe AI (Jev)**. When the classifier is under 50%
 sure, Jev decides from the same trace. That's the only outside call the agent makes; everything
 else is local CPU on the Sprite.
 
