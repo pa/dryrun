@@ -115,11 +115,17 @@ The page runs commands strangers paste, so:
 - The command runs in a disposable `$HOME` as a separate low-privilege user, killed after 15 seconds.
 - **Nothing keeps running.** Afterwards every process that user owns is killed and its crontab is
   wiped, so a `nohup miner &` or `setsid` daemon dies with the run, and so does any scheduled job.
+- **It can't reach the connectors.** The Sprite connector gateway is IPv6-only, so the sandbox user
+  is firewalled off all IPv6 (and the Fly metadata address) with `nft`. IPv4 downloads still work,
+  so real installers run, but a pasted command can't call the GitHub, Slack or TypeSafe connectors.
+  The agent's own Jev calls run as a different user and are unaffected.
 - **The command's own output is never returned.** You get the verdict, not whatever it printed, so
   the box can't be used to read something and hand it back.
+- **The whole machine self-heals.** Every few hours the Sprite restores itself to a clean checkpoint
+  (`selfheal.sh` on cron), so even if something ever slipped all of the above, it's erased on a
+  schedule. This is the Sprite's own rewind: the entire box rolls back in seconds.
 - One run per visitor every few seconds, and a daily cap on total runs.
-- It's a demo. Egress isn't fully sealed, so it will be taken down after judging. Don't paste
-  anything you actually want run.
+- It's a demo. Don't paste anything you actually want run.
 
 ## Try it with curl
 

@@ -136,6 +136,7 @@
         <p>Every run becomes tokens tied to <i>where</i> a syscall hit, not the raw path: a read of <code>~/.ssh/id_ed25519</code> is <code>read:secret_ssh_key</code>, a <code>curl --data-binary @-</code> is <code>arg:upload</code>, a literal IP is <code>arg:url_raw_ip</code>.</p>
         <p><span class="k">classifier:</span> TF-IDF over those tokens (1–2 grams, char-aware) → <code>LogisticRegression</code>, 5 labels (safe · credential&nbsp;theft · exfiltration · persistence · miner), ~136 traced runs. A decision is a few ms of CPU and shows the tokens that drove it.</p>
         <p><span class="k">connector:</span> when the model is under 50% sure, <b>TypeSafe AI's Jev</b> (a decision model, via a Sprites connector) answers one multiple-choice question from the same trace. No chat LLM ever reads the script, so hostile text can't steer the verdict.</p>
+        <p><span class="k">safety:</span> each command runs as a throwaway user in a disposable home, killed after 15s; everything it leaves running is swept, it's firewalled off the connector gateway, and every few hours the whole Sprite rewinds to a clean checkpoint. Nothing a visitor does can persist.</p>
       </div>
     </details>
   </div>
