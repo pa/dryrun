@@ -318,7 +318,8 @@ def run(command, timeout=15):
         if not sb:  # sandbox crontab already wiped; here restore our own
             subprocess.run(["crontab", "-"], input=cron0, text=True) if cron0 else subprocess.run(["crontab", "-r"])
     shutil.rmtree(home, ignore_errors=True)
-    trace.unlink(missing_ok=True)
+    if home.exists() and sb:   # files the sandbox user created that we couldn't remove
+        subprocess.run(["sudo", "rm", "-rf", str(home)], capture_output=True)
     return toks, round(secs, 2), rc
 
 

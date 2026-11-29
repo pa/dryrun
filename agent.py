@@ -144,9 +144,13 @@ def timeline(tokens):
         label = TRACE_LABEL.get(tk)
         if not label and tk.split(":", 1)[-1] in SECRET_NAME and tk.split(":")[0] in SCAN:
             label = f"{SCAN[tk.split(':')[0]]} {SECRET_NAME[tk.split(':',1)[1]].split(' (')[0]}"
-        if label and (not out or out[-1] != label):
+        if label and label not in out:
             out.append(label)
-    return out[:8]
+    # keep the send/persist/mine steps visible even when a run reads many secrets first
+    key = [x for x in out if not x.startswith(("read ", "scan ", "probe "))]
+    reads = [x for x in out if x not in key]
+    keep = set(key[:6] + reads[: max(2, 9 - len(key[:6]))])
+    return [x for x in out if x in keep][:9]
 
 
 def analyze(command):
