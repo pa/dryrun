@@ -80,17 +80,17 @@ forms the model never trained on (`/dev/tcp`, a secret piped through `base64` in
 
 | Test set | Runs | Keyword rules | Model alone | Model + Jev (shipped) |
 |---|---|---|---|---|
-| Held-out, same generator | 60 | 68% | 93% | **97%** |
+| Held-out, same generator | 60 | 68% | 92% | **95%** |
 | **Wild**, unseen idioms | 28 | 71% | 86% | **89%** |
-| All 88 runs | 88 | 69% | 91% | **94%** |
+| All 88 runs | 88 | 69% | 90% | **93%** |
 
-The model alone scores about the same on both sets (93% and 86%), so it isn't just memorising the
+The model alone scores about the same on both sets (92% and 86%), so it isn't just memorising the
 generator. Jev is consulted when the model is under 50% sure, about one run in ten. I picked that
 cutoff by sweeping it: consulting Jev more often helped on the weird wild commands but started
 overruling correct answers on ordinary ones, and 50% gave the best total.
 
 The miss that matters is **an attack called safe**. Keyword rules did that to roughly one attack in
-three; Dry Run to 4 of 66. One real installer in 88 was flagged as an attack.
+three; Dry Run to 5 of 66. One real installer in 88 was flagged as an attack.
 
 The weakest spot is exfiltration written in forms it hasn't seen: on the wild set it caught 3 of 5,
 and the misses were quieter variants (a key read by python and sent with `urllib`).
