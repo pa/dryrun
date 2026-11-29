@@ -89,8 +89,8 @@ generator. Jev is consulted when the model is under 50% sure, about one run in t
 cutoff by sweeping it: consulting Jev more often helped on the weird wild commands but started
 overruling correct answers on ordinary ones, and 50% gave the best total.
 
-The miss that matters is **an attack called safe**. Keyword rules did that to roughly one attack in
-three; Dry Run to 5 of 66. One real installer in 88 was flagged as an attack.
+The miss that matters is **an attack called safe**. Of 66 attacks, Dry Run caught 61 and keyword rules
+caught 44. One real installer in 88 was flagged as an attack.
 
 The weakest spot is exfiltration written in forms it hasn't seen: on the wild set it caught 3 of 5,
 and the misses were quieter variants (a key read by python and sent with `urllib`).
