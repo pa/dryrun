@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+model.pkl
+data/*.jsonl
+data/bench_*.json
+SUBMISSION.md
+run.sh
+SAMPLES_SPEC.md
